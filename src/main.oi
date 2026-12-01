@@ -323,7 +323,8 @@ autostart :: fn(sock: string) {
 	path :: if sock.starts_with("unix://") do sock[7..] else do sock
 	if !path.starts_with("/") && path.split(":").len() == 2 do return
 	conn :: net.connect_unix(path) or {
-		discard os.sh("rex -S {quote(sock)} server start >/dev/null")
+		# pass full env
+		discard os.sh("rex -S {quote(sock)} server start $(awk 'BEGIN {{ for (name in ENVIRON) print \"--env\", name }}') >/dev/null")
 		return
 	}
 	conn.close()
@@ -1692,7 +1693,8 @@ Client :< {
 			self.flash = ""
 			self.full = true
 		}
-		if self.drag.edge do self.select(self.drag, self.drag.px, self.drag.py, false)
+		drag := self.drag
+		if drag.edge do self.select(drag, drag.px, drag.py, false)
 		loop self.aux_cid != "" {
 			self.aux.take(self.aux.inbox.try_recv() or break) or break
 			loop { discard self.aux.queued() or break }
@@ -2482,7 +2484,9 @@ Client :< {
 		key :: self.keys.next()
 		self.redraw()
 		i :: int.try_from((key or return ()).text) or return ()
-		if i >= 1 && i <= min(self.panes.len(), 9) do self.focus(self.panes[i - 1].bid)?
+		if i < 1 || i > min(self.panes.len(), 9) do return ()
+		bid := self.panes[i - 1].bid
+		self.focus(bid)?
 	}
 
 	clock :: fn(mut self) {
@@ -2885,7 +2889,9 @@ Client :< {
 			"client.config.reload" => discard self.conn.call[Ok]("server.config_reload")?,
 			"client.msg" => self.say(opts.text or return error("client.msg needs text")),
 			"client.prompt" => {
-				typed :: words(self.ask(": ", self.can.keys, self.targets() or self.arg_words))
+				names := self.can.keys
+				targets := self.targets() or self.arg_words
+				typed :: words(self.ask(": ", names, targets))
 				if typed.len() == 0 do return false
 				args: Obj = []
 				loop kv in typed[1..] {
@@ -2922,8 +2928,9 @@ Client :< {
 			},
 			"client.palette" => return self.palette()?,
 			"pane.pipe" => {
-				if self.unpipe(self.bid) do return false
-				self.pipe(self.bid, opts.command or return error("pane.pipe needs a command"))?
+				bid := self.bid
+				if self.unpipe(bid) do return false
+				self.pipe(bid, opts.command or return error("pane.pipe needs a command"))?
 				self.draw()
 			},
 			"pane.run" => {
@@ -3199,7 +3206,8 @@ Client :< {
 	}
 
 	here :: fn(mut self) string {
-		rex.cwd(self.tcall[Process](self.bid, "process") or Process.{})
+		bid := self.bid
+		rex.cwd(self.tcall[Process](bid, "process") or Process.{})
 	}
 
 	resize :: fn(mut self; dir: string, by: int) ! {
@@ -3332,7 +3340,8 @@ Client :< {
 			loop pane in self.panes do self.term(pane.bid, "write", ["data" = data])?
 			return ()
 		}
-		self.term(self.bid, "write", ["data" = data])?
+		bid := self.bid
+		self.term(bid, "write", ["data" = data])?
 	}
 
 	focus :: fn(mut self; bid: string) ! {

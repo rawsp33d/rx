@@ -289,8 +289,9 @@ Cc :< {
 
 	window_vars :: fn(mut self; i: int) [string]string {
 		win :: self.wins[i]
+		sid := self.sid
 		[
-			"session_id" = "$" + self.num(self.sid).str(), "session_name" = self.label,
+			"session_id" = "$" + self.num(sid).str(), "session_name" = self.label,
 			"window_id" = "@" + self.num(win.wid).str(), "window_index" = i.str(),
 			# wezterm splits the line on spaces
 			"window_name" = win.name.replace(" ", "_"),
@@ -302,8 +303,9 @@ Cc :< {
 
 	pane_vars :: fn(mut self; win: Win, i: int) [string]string {
 		x, y, pw, ph :: rex.grid(win.rects[i], win.bounds, self.cols, self.rows)
+		sid := self.sid
 		[
-			"session_id" = "$" + self.num(self.sid).str(), "window_id" = "@" + self.num(win.wid).str(),
+			"session_id" = "$" + self.num(sid).str(), "window_id" = "@" + self.num(win.wid).str(),
 			"pane_id" = "%" + self.num(win.bids[i]).str(), "pane_index" = i.str(), "cursor_x" = "0", "cursor_y" = "0",
 			"pane_width" = pw.str(), "pane_height" = ph.str(), "pane_left" = x.str(), "pane_top" = y.str(),
 			"pane_active" = if win.bids[i] == win.focus do "1" else do "0",
@@ -434,7 +436,9 @@ Cc :< {
 	}
 
 	output :: fn(mut self; i: int, vt: string) {
-		if vt != "" do out("%output %" + self.num(self.panes[i].bid).str() + " " + vis(vt) + "\n")
+		if vt == "" do return
+		bid := self.panes[i].bid
+		out("%output %" + self.num(bid).str() + " " + vis(vt) + "\n")
 	}
 
 	revive :: fn(mut self; i: int) {
