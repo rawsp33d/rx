@@ -60,7 +60,7 @@ pub leaves :: fn(tree: Json) []Leaf {
 pub grid :: fn(rect, bounds: []float, w, h: int) (x, y, cols, rows: int) {
 	x0, y0 :: cell((rect[0] - bounds[0]) / bounds[2], w), cell((rect[1] - bounds[1]) / bounds[3], h)
 	x1, y1 :: cell((rect[0] + rect[2] - bounds[0]) / bounds[2], w), cell((rect[1] + rect[3] - bounds[1]) / bounds[3], h)
-	(x0, y0, max(1, x1 - x0 - if x1 < w do 1 else do 0), max(1, y1 - y0 - if y1 < h do 1 else do 0))
+	(x0, y0, max(1, x1 - x0 - int.(x1 < w)), max(1, y1 - y0 - int.(y1 < h)))
 }
 
 pub cell :: fn(frac: float, cells: int) int {
@@ -85,7 +85,7 @@ pub Rex :: struct {
 
 # TODO: hostnames, ipv6 and tls. tailnet and https hosts need a forward
 dial :: fn(addr, path, proto: string) !ws.Ws {
-	host :: if addr.starts_with("unix://") do addr[7..] else do addr
+	host :: addr.cut_prefix("unix://") or addr
 	parts :: host.split(":")
 	sock :: if host.starts_with("/") || parts.len() != 2 {
 		net.connect_unix(host)?

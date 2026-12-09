@@ -180,7 +180,7 @@ Cc :< {
 					self.buf += got or return ()
 					lines :: self.buf.split("\n")
 					self.buf = lines.last() or ""
-					loop line in lines[..(lines.len() - 1)] {
+					loop line in lines[..-1] {
 						if !self.answer(line.trim())? do return ()
 					}
 				},
@@ -605,7 +605,7 @@ words :: fn(line: string) []string {
 			has = false
 			continue
 		}
-		word += char.str()
+		word += char
 		has = true
 	}
 	if has do out << word

@@ -12,7 +12,7 @@ Area :< {
 }
 
 pub stretch :: fn(bounds: []float, dir: string, by: float) json.Arr {
-	i :: if dir == "left" || dir == "right" do 0 else do 1
+	i :: int.(dir != "left" && dir != "right")
 	pos, size := bounds[i], bounds[i + 2]
 	grow :: dir == "right" || dir == "down"
 	if grow && pos + size < 0.999 {
@@ -35,7 +35,7 @@ pub stretch :: fn(bounds: []float, dir: string, by: float) json.Arr {
 }
 
 pub shift :: fn(bounds: []float, dir: string, by: float) json.Arr {
-	i :: if dir == "left" || dir == "right" do 0 else do 1
+	i :: int.(dir != "left" && dir != "right")
 	out: json.Arr = [bounds[0], bounds[1], bounds[2], bounds[3]]
 	out[i] = clamp(bounds[i] + if dir == "left" || dir == "up" do -by else do by, 0.0, 1.0 - bounds[i + 2])
 	out

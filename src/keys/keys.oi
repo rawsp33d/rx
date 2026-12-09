@@ -22,7 +22,7 @@ shifted :: "~`!1@2#3$4%5^6&7*8(9)0_-+={{[}}]|\\:;\"'<,>.?/"
 # TODO: US layout only. an ESC and a key in one read is alt
 pub key_of :: fn(buf: string) (?Key, int) {
 	alt :: buf.len() > 1 && buf[0] == '\e' && buf[1] != '[' && buf[1] != 'O' && buf[1] != '\e'
-	skip :: if alt do 1 else do 0
+	skip :: int.(alt)
 	seq :: buf[skip..]
 	code := int.(seq[0])
 	mods := if alt do 2 else do 0 # kitty bits
@@ -108,7 +108,7 @@ pub key_of :: fn(buf: string) (?Key, int) {
 private :: fn(code: int) (string, string, int) {
 	if code >= 57376 && code <= 57388 do return ("f{code - 57363}", "f{code - 57363}", 0)
 	if code >= 57399 && code <= 57408 {
-		return ("numpad_{code - 57399}", "{code - 57399}", '0' + code - 57399)
+		return ("numpad_{code - 57399}", "{code - 57399}", code - 57399 + '0')
 	}
 	keypad :: [57409 = ("decimal", "."), 57410 = ("divide", "/"), 57411 = ("multiply", "*"), 57412 = ("subtract", "-"), 57413 = ("add", "+"),
 		57414 = ("enter", "enter"), 57415 = ("equal", "="), 57416 = ("separator", ","), 57417 = ("left", "left"), 57418 = ("right", "right"),

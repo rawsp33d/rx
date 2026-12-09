@@ -11,7 +11,7 @@ pub complete :: fn(line: string, names: []string, args: [string][]string = .[]) 
 	if fits.len() == 1 do return head + fits[0] + if fits[0].ends_with("=") do "" else do " "
 	prefix := fits[0]
 	loop fit in fits {
-		loop !fit.starts_with(prefix) do prefix = prefix[..(prefix.len() - 1)]
+		loop !fit.starts_with(prefix) do prefix = prefix[..-1]
 	}
 	head + prefix
 }

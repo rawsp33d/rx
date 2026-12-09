@@ -259,18 +259,18 @@ Term :< {
 
 				style := self.sgr(raw)
 				if col >= lo && col <= hi {
-					style = style[..(style.len() - 1)] + ";7m"
+					style = style[..-1] + ";7m"
 				} else {
 					loop start in at {
 						if col >= start && col < start + width {
-							style = style[..(style.len() - 1)] + ";30;43m"
+							style = style[..-1] + ";30;43m"
 						}
 					}
 				}
 				if under >= 0 && col >= under && col < under + reach {
-					style = style[..(style.len() - 1)] + ";4m"
+					style = style[..-1] + ";4m"
 				}
-				if dim do style = style[..(style.len() - 1)] + ";2m"
+				if dim do style = style[..-1] + ";2m"
 				glyph := self.text()
 
 				# a kitty placeholder, its image gets placed over it
@@ -349,19 +349,24 @@ Term :< {
 	pub cursor :: fn(self; x, y, w, h: int) (seq: string, cx, cy: int) {
 		hide :: ("\e[?25l", -1, -1)
 		buf :: self.buf
+
 		discard unsafe ghostty_render_state_get(self.state, 14, buf) # CURSOR_VIEWPORT_HAS_VALUE
 		discard unsafe ghostty_render_state_get(self.state, 11, buf.offset(1)) # CURSOR_VISIBLE
 		shown, visible :: unsafe buf.read[u8]() != 0, unsafe buf.offset(1).read[u8]() != 0
 		if !shown || !visible do return hide
+
 		discard unsafe ghostty_render_state_get(self.state, 15, buf.offset(2)) # CURSOR_VIEWPORT_X
 		discard unsafe ghostty_render_state_get(self.state, 16, buf.offset(4)) # CURSOR_VIEWPORT_Y
 		discard unsafe ghostty_render_state_get(self.state, 10, buf.offset(8)) # CURSOR_VISUAL_STYLE
 		discard unsafe ghostty_render_state_get(self.state, 12, buf.offset(12)) # CURSOR_BLINKING
+
 		cx, cy :: int.(unsafe buf.offset(2).read[u16]()), int.(unsafe buf.offset(4).read[u16]())
 		if cx >= w || cy >= h do return hide # another client sized the block bigger
+
 		style, blink :: int.(unsafe buf.offset(8).read[i32]()), unsafe buf.offset(12).read[u8]() != 0
 		# DECSCUSR steady shapes for bar, block, underline, hollow block, one less to blink
-		shape :: [6, 2, 4, 2][style % 4] - if blink do 1 else do 0
+		shape :: [6 2 4 2][style % 4] - int.(blink)
+
 		("\e[{shape} q\e[{y + cy + 1};{x + cx + 1}H\e[?25h", x + cx, y + cy)
 	}
 
@@ -412,7 +417,7 @@ Term :< {
 		loop at in 0..4096..data.len() {
 			if at > 0 do out.write("\e_Gq=2")
 			end :: math.min(at + 4096, data.len())
-			out.write(",m={if end < data.len() do 1 else do 0};{data[at..end]}\e\\")
+			out.write(",m={int.(end < data.len())};{data[at..end]}\e\\")
 		}
 
 		out.str()

@@ -320,7 +320,7 @@ proxy :: fn(sock, cmd: string, rest: []string) {
 }
 
 autostart :: fn(sock: string) {
-	path :: if sock.starts_with("unix://") do sock[7..] else do sock
+	path :: sock.cut_prefix("unix://") or sock
 	if !path.starts_with("/") && path.split(":").len() == 2 do return
 	conn :: net.connect_unix(path) or {
 		# pass full env
@@ -738,7 +738,7 @@ peek :: fn(sock, sid: string, w, h: int, wid := "") ![]string {
 			lines :: texts[k]
 			at :: y - py + max(lines.len() - ph, 0)
 			if y == py + ph {
-				row += (loop 0..pw do "─").join("")
+				row += "─" * pw
 			} else {
 				row += pad(if at < lines.len() do lines[at] else do "", pw)
 			}
@@ -758,7 +758,7 @@ contents :: fn(mut conn: rex.Rex, sid, bid: string) ![]string {
 	from :: max((text.total or 0) - tail, 0)
 	args["args"] = ["id" = float.(id), "offset" = float.(from), "max_bytes" = float.(tail)]
 	lines :: conn.call[Part]("com.superlogical.terminal.blob_read", args)?.data.split("\n")
-	lines[(if from > 0 do 1 else do 0)..].map(printable)
+	lines[int.(from > 0)..].map(printable)
 }
 
 ask :: fn(mut input: Input, prompt: string, names: []string = [], args: [string][]string = .[]) (line: string) {
@@ -790,7 +790,7 @@ minimized :: fn(win: Window) bool {
 command :: fn(fg: ?Proc) string {
 	proc :: fg or return ""
 	name :: fs.Path.(proc.script or proc.argv0 or proc.name).name()
-	if name.starts_with("-") do name[1..] else do name # a login shell's -zsh
+	name.cut_prefix("-") or name # a login shell's -zsh
 }
 
 urgency :: fn(state: string) int {
@@ -1358,7 +1358,7 @@ Client :< {
 		self.rows = int.(size.rows)
 		self.cell_w = int.(size.xpixel) / max(self.cols, 1)
 		self.cell_h = int.(size.ypixel) / max(self.rows, 1)
-		h :: self.rows - if self.bare do 0 else do 1
+		h :: self.rows - int.(!self.bare)
 		win :: self.win()
 		bid :: win.focused_block_id or ""
 		if win.window_id != self.wid && self.wid != "" {
@@ -1390,9 +1390,9 @@ Client :< {
 		tiled :: (win.layers.find({ $.kind == "tiled" }) or Layer.{}).layer_id or ""
 		self.areas = [
 			Area.{
-				y = if self.frames == "top" do 1 else do 0,
+				y = int.(self.frames == "top"),
 				w = self.cols,
-				h = h - if self.frames != "" do 1 else do 0,
+				h = h - int.(self.frames != ""),
 				id = tiled,
 			}
 		]
@@ -1756,8 +1756,8 @@ Client :< {
 	borders :: fn(self; layer: int) string {
 		area :: self.areas[layer]
 		cols :: self.cols
-		top :: area.y - if self.frames == "top" && layer == 0 do 1 else do 0
-		bottom :: area.y + area.h + if self.frames == "bottom" && layer == 0 do 1 else do 0
+		top :: area.y - int.(self.frames == "top" && layer == 0)
+		bottom :: area.y + area.h + int.(self.frames == "bottom" && layer == 0)
 		focus := Pane.{ x = -2, y = -2 }
 		edge: [int]() = .[]
 		buf := Buffer.{}
@@ -1929,7 +1929,7 @@ Client :< {
 		hints, groups :: self.hints()
 		if hints.len() == 0 do return ""
 
-		bottom :: self.rows - if self.bare do 0 else do 1
+		bottom :: self.rows - int.(!self.bare)
 		if bottom < 3 do return ""
 
 		rows, w := []string.{}, 0
@@ -2716,7 +2716,7 @@ Client :< {
 
 	perform :: fn(mut self; binding: keymap.Binding, key: keys.Key) !bool {
 		if binding.action == "client.key.forward" && binding.keys.len() > 0 {
-			prefix: []Json = loop name in binding.keys[..(binding.keys.len() - 1)] do Json.(name)
+			prefix: []Json = loop name in binding.keys[..-1] do Json.(name)
 			self.ok("client.key", ["block_id" = self.bid, "key" = key.ev, "prefix" = prefix])?
 			return false
 		}
@@ -2737,7 +2737,7 @@ Client :< {
 		loop session, j in sessions {
 			if session.session_id == self.sid do i = j
 		}
-		self.next = sessions[(i + by + sessions.len()) % sessions.len()].label
+		self.next = sessions[(i + by) %% sessions.len()].label
 		true
 	}
 
@@ -3083,7 +3083,7 @@ Client :< {
 					self.modes_on << (opts.name or return error("client.mode.enter needs a name"))
 				}
 				if name == "client.mode.exit" && self.modes_on.len() > 0 {
-					self.modes_on = self.modes_on[..(self.modes_on.len() - 1)]
+					self.modes_on = self.modes_on[..-1]
 				}
 				if name == "client.mode.exit_all" do self.modes_on = []
 				self.redraw()
@@ -3163,7 +3163,7 @@ Client :< {
 		count :: layouts.len()
 		i :: layouts.index(name) or match name {
 			"next" => (self.layout + 1) % count,
-			"previous" => (self.layout + count - 1) % count,
+			"previous" => (self.layout - 1) %% count,
 			_ => return error("no layout {name}"),
 		}
 
@@ -3183,7 +3183,7 @@ Client :< {
 		at := wins.len()
 		active :: self.view.active_window_id or ""
 		loop win, i in wins {
-			if win.window_id == active do at = i + if side == "after" do 1 else do 0
+			if win.window_id == active do at = i + int.(side == "after")
 		}
 		if side != "" && at < wins.len() {
 			self.ok("session.move_window", ["window_id" = tab.window_id, "before_window_id" = wins[at].window_id])?
@@ -3199,7 +3199,7 @@ Client :< {
 			if win.window_id == active do i = j
 		}
 		others: []Window = loop win in wins { if win.window_id == active do continue; win }
-		at :: (i + count + if left do -1 else do 1) % count
+		at :: (i + if left do -1 else do 1) %% count
 		args: Obj = ["window_id" = active]
 		if at < others.len() do args["before_window_id"] = others[at].window_id
 		self.ok("session.move_window", args)?
