@@ -609,7 +609,7 @@ List :< {
 		foot :: legend(shortcuts, w - 2)
 		room :: rows - foot.len() - 6
 		x := if wide do 0 else do (cols - w - 2) / 2
-		gutter, visible := 0, 1
+		gutter, visible := 0, clamp(room, 1, 4)
 		peeked := -1
 		lines: []string
 
