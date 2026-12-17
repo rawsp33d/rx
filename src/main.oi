@@ -6,7 +6,7 @@ use tty
 use sync
 use time
 use json
-use math.{ min, max, clamp }
+use math.{ min, max }
 use json.{ Json, Obj }
 use rex
 use rex.{ Sessions, Session, View, Window, Layer, Block, Node, Split, Attached, Created, NewWindow, Ok, Process, Proc, Rex1, Outer, Body, Change, Leaf, leaves, cell }
@@ -17,7 +17,7 @@ use keys
 use keymap
 use ghostty
 use prompt.{ complete, kind_of, chop, value, words, fuzzy, matches, substrings }
-use layout.{ Area, Tile, layouts, arrange, rotation, evened, stretch, shift, border }
+use layout.{ Area, Tile, Move, layouts, arrange, regrown, rotation, evened, stretch, shift, border }
 use copy.{ Copy, Hit, hits, word }
 use encoding.base64
 
@@ -292,6 +292,14 @@ with_cwd :: fn(node: Json, cwd: string) Json {
 		},
 		_ => node,
 	}
+}
+
+# Which scratch a float is, if any.
+scratch_of :: fn(layer: Layer) string {
+	block :: (layer.blocks or []).find({
+		($.label or "") in ["scratch", "tab scratch"]
+	}) or return ""
+	block.label or ""
 }
 
 obj :: fn(value: Json) Obj { match value { is Obj => value, _ => [] } }
@@ -609,7 +617,7 @@ List :< {
 		foot :: legend(shortcuts, w - 2)
 		room :: rows - foot.len() - 6
 		x := if wide do 0 else do (cols - w - 2) / 2
-		gutter, visible := 0, clamp(room, 1, 4)
+		gutter, visible := 0, room.clamp(1..=4)
 		peeked := -1
 		lines: []string
 
@@ -630,7 +638,7 @@ List :< {
 				|> max($, visible)
 			y :: max((room - visible) / 2, 0)
 
-			i = clamp(i, 0, max(hits.len() - 1, 0))
+			i = i.clamp(0..=max(hits.len() - 1, 0))
 			off :: max(i - visible + 1, 0)
 			shown: []string = loop k in 0..visible {
 				if k + off < hits.len() {
@@ -1198,7 +1206,7 @@ Client :< {
 		tiled_as := self.tiled_as # can't index assign a field's map
 		tiled_as[self.wid] = key
 		self.tiled_as = tiled_as
-		self.arrange(bids, tile)?
+		self.arrange(arrange(bids, tile))?
 	}
 
 	tiled :: fn(self) []string {
@@ -1206,8 +1214,8 @@ Client :< {
 		leaves(layer.layout or :null).map({ $.bid })
 	}
 
-	arrange :: fn(mut self; bids: []string, tile: Tile) ! {
-		loop step in arrange(bids, tile) {
+	arrange :: fn(mut self; moves: []Move) ! {
+		loop step in moves {
 			self.ok("session.move_block", [
 				"block_id" = step.bid, "anchor_block_id" = step.anchor,
 				"direction" = step.direction, "side" = "after", "ratio" = step.ratio,
@@ -2173,7 +2181,7 @@ Client :< {
 			discard pane.term.scroll(mode.top - top)
 		}
 
-		mode.ay = clamp(mode.ay, 0, total - 1)
+		mode.ay = mode.ay.clamp(0..total)
 		mode.go(pane.term, mode.x, mode.y)
 		mode.marks = pane.term.find(mode.needle)
 		ax, ay, bx, by := mode.ends(pane.term)
@@ -2413,7 +2421,7 @@ Client :< {
 
 	menu :: fn(mut self; x, y: int, title: string, items: []Item) !bool {
 		w :: 16
-		x0, y0 :: clamp(x, 0, self.cols - w - 2), clamp(y, 0, self.rows - items.len() - 3)
+		x0, y0 :: x.clamp(0..=(self.cols - w - 2)), y.clamp(0..=(self.rows - items.len() - 3))
 		rows: []string = loop item in items do pad(item.label, w - 3) + item.key
 		paint :: fn(on: int) () { out("\e[?2026h" + box(x0, y0, w, title, rows, on) + "\e[?25l\e[?2026l") }
 		out(reset_modes + "\e[?1002h\e[?1006h")
@@ -2625,14 +2633,24 @@ Client :< {
 				fx :: bounds[0] + float.(x + 1 - area.x) / float.(area.w) * bounds[2]
 				fy :: bounds[1] + float.(y + 1 - area.y) / float.(area.h) * bounds[3]
 				ratio :: if split.direction == "horizontal" do (fx - rect[0]) / rect[2] else do (fy - rect[1]) / rect[3]
-				if !up do self.ratio(split, clamp(ratio, 0.05, 0.95))?
+				if !up do self.ratio(split, ratio.clamp(0.05..=0.95))?
 			},
 			"float", "corner" => {
 				bounds :: drag.bounds
 				dx, dy :: float.(x - drag.x) / float.(self.cols), float.(y - drag.y) / float.(self.areas[0].h)
 				left, top, w, h :: bounds[0], bounds[1], bounds[2], bounds[3]
-				moved: json.Arr = [clamp(left + dx, 0.0, 1.0 - w), clamp(top + dy, 0.0, 1.0 - h), w, h]
-				sized: json.Arr = [left, top, clamp(w + dx, 0.05, 1.0 - left), clamp(h + dy, 0.05, 1.0 - top)]
+				moved: json.Arr = [
+					(left + dx).clamp(0.0..=(1.0 - w)),
+					(top + dy).clamp(0.0..=(1.0 - h)),
+					w,
+					h,
+				]
+				sized: json.Arr = [
+					left,
+					top,
+					(w + dx).clamp(0.05..=(1.0 - left)),
+					(h + dy).clamp(0.05..=(1.0 - top)),
+				]
 				to :: if drag.kind == "corner" do sized else do moved
 				if !up do self.ok("session.resize_layer", ["layer_id" = drag.id, "bounds" = to])?
 			},
@@ -2646,7 +2664,13 @@ Client :< {
 			"program" => {
 				pane :: self.focused() or return ""
 				if pane.bid == drag.id && pane.painted {
-					return report(pane.term, button, clamp(x - pane.x, 0, pane.w - 1), clamp(y - pane.y, 0, pane.h - 1), up)
+					return report(
+						pane.term,
+						button,
+						(x - pane.x).clamp(0..pane.w),
+						(y - pane.y).clamp(0..pane.h),
+						up,
+					)
 				}
 			},
 		}
@@ -3111,24 +3135,18 @@ Client :< {
 		self.opacities = opacities
 
 		loop win in wins; layer in win.layers {
-			blocks :: layer.blocks or []
-			block :: blocks.find({ ($.label or "") == label }) or continue
+			if scratch_of(layer) != label do continue
+			shown :: (layer.state or "") != "minimized" && (layer.blocks or []).any({ $.block_id == self.bid })
+			id := layer.layer_id or ""
+			if win.window_id != self.wid do id = self.carry(layer, self.win())?
 
-			if win.window_id != self.wid {
-				tiled :: leaves(self.win().layers[0].layout or :null)
-				if tiled.len() == 0 do return error("no tiled pane")
-				self.ok("session.move_block", ["block_id" = block.block_id, "anchor_block_id" = tiled[0].bid])?
-				self.ok("session.float_block", ["block_id" = block.block_id, "bounds" = layer.bounds.map({ Json.($) })])?
-				return self.focus(block.block_id)
-			}
-			shown :: (layer.state or "") != "minimized" && blocks.any({ $.block_id == self.bid })
-			state :: if shown do "minimized" else do "normal"
 			return self.ok("session.set_layer_state", [
-				"layer_id" = layer.layer_id or "",
-				"state" = state,
+				"layer_id" = id,
+				"state" = if shown do "minimized" else do "normal",
 				"focus" = !shown,
 			])
 		}
+
 		self.ok("session.new_layer", [
 			"bounds" = popup(),
 			"layout" = rex.shell(self.here(), label = label),
@@ -3142,21 +3160,34 @@ Client :< {
 		loop win, i in wins {
 			if leaves(win.layers[0].layout or :null).len() > 0 do continue
 
-			blocks: []Block = loop layer in win.layers; block in layer.blocks or [] do block
-			if blocks.any({ ($.label or "") !in ["scratch", "tab scratch"] }) do continue
+			if win.layers[1..].any({ scratch_of($) == "" }) do continue
 
 			# where closing it lands
 			to :: wins[if i + 1 < wins.len() do i + 1 else do max(i - 1, 0)]
-			loop layer in win.layers; block in layer.blocks or [] {
-				if (block.label or "") != "scratch" || to.window_id == win.window_id do continue
-
-				self.ok("session.move_block", ["block_id" = block.block_id, "anchor_block_id" = leaves(to.layers[0].layout or :null)[0].bid])?
-				floated :: self.call[Floated]("session.float_block", ["block_id" = block.block_id, "bounds" = layer.bounds.map({ Json.($) })])?
-				self.ok("session.set_layer_state", ["layer_id" = floated.layer_id or "", "state" = "minimized"])?
+			loop layer in win.layers[1..] {
+				if scratch_of(layer) != "scratch" || to.window_id == win.window_id do continue
+				self.ok("session.set_layer_state", ["layer_id" = self.carry(layer, to)?, "state" = "minimized"])?
 			}
 
 			discard self.call[Ok]("session.close_window", ["window_id" = win.window_id]) or Ok.{}
 		}
+	}
+
+	# Moves a float to a tab, splits and all.
+	carry :: fn(mut self; layer: Layer, to: Window) !string {
+		anchor :: leaves(to.layers[0].layout or :null).first() or return error("no tiled pane")
+		tree :: layer.layout or :null
+		first :: leaves(tree)[0].bid
+		self.ok("session.move_block", ["block_id" = first, "anchor_block_id" = anchor.bid])?
+		floated :: self.call[Floated](
+			"session.float_block",
+			[
+				"block_id" = first,
+				"bounds" = layer.bounds.map({ Json.($) }),
+			],
+		)?
+		self.arrange(regrown(tree))?
+		floated.layer_id or ""
 	}
 
 	relayout_tab :: fn(mut self; name: string) ! {
@@ -3168,7 +3199,7 @@ Client :< {
 		}
 
 		self.layout = i
-		self.arrange(self.tiled(), Tile.{ name = layouts[i] })?
+		self.arrange(arrange(self.tiled(), Tile.{ name = layouts[i] }))?
 		self.say(layouts[i])
 	}
 
@@ -3217,7 +3248,7 @@ Client :< {
 			split :: node.split or return error("no split")
 			cells :: if across do float.(self.cols) * node.rect[2] else do float.(self.areas[0].h) * node.rect[3]
 			step :: float.(by) / max(cells, 1.0) * if dir == "left" || dir == "up" do -1.0 else do 1.0
-			self.ratio(split, clamp(split.ratio + step, 0.05, 0.95))?
+			self.ratio(split, (split.ratio + step).clamp(0.05..=0.95))?
 		} else if layer.kind == "tiled" {
 			return error("nothing to resize against")
 		} else {

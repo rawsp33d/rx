@@ -286,7 +286,7 @@ keys_of :: fn(keys: []string) string {
 mods :: fn(key: string) string {
 	i := key.len() - 2
 	loop i >= 0 && key[i] != '+' do i -= 1
-	key[..i + 1]
+	key[..(i + 1)]
 }
 
 title_of :: fn(binding: Binding, titles: [string]string, dir := true) string {

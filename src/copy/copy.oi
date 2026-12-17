@@ -1,6 +1,7 @@
-use math.{ min, max, clamp }
-use ghostty
+use math
 use regex
+
+use ghostty
 
 # rows count from the top of history
 pub Copy :: struct {
@@ -49,8 +50,8 @@ Copy :< {
 
 	pub go :: fn(mut self; term: ghostty.Term, x, y: int) {
 		top, rows, total :: term.viewport()
-		self.x = clamp(x, 0, term.cols() - 1)
-		self.y = clamp(y, 0, total - 1)
+		self.x = x.clamp(0..term.cols())
+		self.y = y.clamp(0..total)
 		if self.y < top do discard term.scroll(self.y - top)
 		if self.y >= top + rows do discard term.scroll(self.y - top - rows + 1)
 	}
@@ -62,7 +63,14 @@ Copy :< {
 	}
 
 	pub ends :: fn(self; term: ghostty.Term) (ax, ay, bx, by: int) {
-		if self.sel == "V" do return (0, min(self.ay, self.y), term.cols() - 1, max(self.ay, self.y))
+		if self.sel == "V" {
+			return (
+				0,
+				math.min(self.ay, self.y),
+				term.cols() - 1,
+				math.max(self.ay, self.y),
+			)
+		}
 		(self.ax, self.ay, self.x, self.y)
 	}
 
