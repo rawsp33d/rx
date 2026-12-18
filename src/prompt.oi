@@ -2,17 +2,23 @@ use json
 use json.{ Json }
 
 pub complete :: fn(line: string, names: []string, args: [string][]string = .[]) string {
-	cut := line.len()
-	loop cut > 0 && line[cut - 1] != ' ' do cut -= 1
+	cut := 0
+	quoted := false
+	loop i in 0..line.len() {
+		if line[i] == '"' && (i == 0 || line[i - 1] != '\\') do quoted = !quoted
+		if line[i] == ' ' && !quoted do cut = i + 1
+	}
 	head, word :: line[..cut], line[cut..]
 	pool :: if cut == 0 do names else do args[line.split(" ")[0]] or []
-	fits :: pool.filter({ $.starts_with(word) })
+	# a quoted value completes from its unquoted start too
+	fits :: pool.filter({ $.starts_with(word) || $.replace("=\"", "=").starts_with(word) })
 	if fits.len() == 0 do return line
 	if fits.len() == 1 do return head + fits[0] + if fits[0].ends_with("=") do "" else do " "
 	prefix := fits[0]
 	loop fit in fits {
 		loop !fit.starts_with(prefix) do prefix = prefix[..-1]
 	}
+	if prefix.len() < word.len() do return line
 	head + prefix
 }
 
@@ -29,6 +35,19 @@ pub chop :: fn(line: string) string {
 
 pub value :: fn(text: string) Json {
 	json.parse(text) or Json.(text)
+}
+
+# so words keeps a value with spaces whole
+pub enquote :: fn(text: string) string {
+	if text.contains(" ") || text.contains("\"") do Json.(text).str() else do text
+}
+
+pub unquote :: fn(text: string) string {
+	parsed :: value(text)
+	match parsed {
+		is string => parsed,
+		_ => text,
+	}
 }
 
 pub words :: fn(line: string) []string {
@@ -103,4 +122,6 @@ test! "complete and words" {
 	assert! complete("pane.resize c", [], args) == "pane.resize cells=" && complete("pane.resize direction=r", [], args) == "pane.resize direction=right "
 	got :: words(" layer.new  command=\"a \\\"b\\\" c\" cells=2 ")
 	assert! got.len() == 3 && got[1] == "command=\"a \\\"b\\\" c\"" && value(got[2].split("=")[1]).str() == "2"
+	labels: [string][]string = ["s" = ["id=\"my a\"", "id=\"my b\"", "id=main"]]
+	assert! complete("s id=my", [], labels) == "s id=\"my " && complete("s id=\"my a", [], labels) == "s id=\"my a\" " && complete("s id=m", [], labels) == "s id=m"
 }

@@ -16,7 +16,7 @@ use strip
 use keys
 use keymap
 use ghostty
-use prompt.{ complete, kind_of, chop, value, words, fuzzy, matches, substrings }
+use prompt.{ complete, kind_of, chop, value, enquote, unquote, words, fuzzy, matches, substrings }
 use layout.{ Area, Tile, Move, layouts, arrange, regrown, rotation, evened, stretch, shift, border }
 use copy.{ Copy, Hit, hits, word }
 use encoding.base64
@@ -769,15 +769,49 @@ contents :: fn(mut conn: rex.Rex, sid, bid: string) ![]string {
 	lines[int.(from > 0)..].map(printable)
 }
 
-ask :: fn(mut input: Input, prompt: string, names: []string = [], args: [string][]string = .[]) (line: string) {
+# target args also complete to labels, window positions and short ids
+completions :: fn(mut conn: rex.Rex, sid: string, have: [string][]string) ![string][]string {
+	hits: [string][]string = .[]
+	args := have
+	loop words, name in have; word in words {
+		kind :: kind_of(word.split("=")[0]) or continue
+		if kind !in hits {
+			query: Obj = ["kinds" = [kind], "prefix" = "", "context" = ["session_id" = sid]]
+			hits[kind] = (conn.call[rex.Completions]("target.complete", query)?.completions or []).map({ word + enquote($.value) })
+		}
+		args[name] = [..(args[name] or []), ..(hits[kind] or [])]
+	}
+	args
+}
+
+lookup :: fn(mut conn: rex.Rex, sid, kind, text: string) !rex.Target {
+	query: Obj = ["kinds" = [kind], "queries" = [unquote(text)], "context" = ["session_id" = sid]]
+	found :: conn.call[rex.Lookups]("target.resolve", query)?.results[0]
+	found.target or error("{kind} {text}: {found.status}")
+}
+
+# Get scope for typed session_id.
+scope :: fn(mut conn: rex.Rex, sid: string, typed: []string) string {
+	word :: typed.find({ $.starts_with("session_id=") }) or return sid
+	(lookup(mut conn, sid, "session", word["session_id=".len()..]) or return sid).session_id or sid
+}
+
+ask :: fn(mut input: Input, prompt: string, names: []string = [], args: ?fn(string) [string][]string = none) (line: string) {
 	loop {
 		out(bottom + "{prompt}{line}\e[?25h")
 		key :: input.next() or return ""
 		name :: key.names[0]
 		if name == "enter" do return
-		if name in ["esc", "ctrl+c"] do return ""
-		if name in ["backspace", "ctrl+h"] do line = chop(line)
-		if name == "tab" do line = complete(line, names, args) else do line += key.text
+		if name in ["esc" "ctrl+c"] do return ""
+		if name in ["backspace" "ctrl+h"] do line = chop(line)
+
+		if name != "tab" {
+			line += key.text
+		} else if pool := args {
+			line = complete(line, names, pool(line))
+		} else {
+			line = complete(line, names)
+		}
 	}
 }
 
@@ -1710,7 +1744,7 @@ Client :< {
 		self.draw()
 	}
 
-	ask :: fn(mut self; prompt: string, names: []string = [], args: [string][]string = .[]) string {
+	ask :: fn(mut self; prompt: string, names: []string = [], args: ?fn(string) [string][]string = none) string {
 		out(reset_modes)
 		self.modes = ""
 		line :: ask(mut self.keys, prompt, names, args)
@@ -1718,26 +1752,10 @@ Client :< {
 		line
 	}
 
-	# target args also complete to labels, window positions and short ids
-	targets :: fn(mut self) ![string][]string {
-		hits: [string][]string = .[]
-		args := self.arg_words
-		loop have, name in self.arg_words; word in have {
-			kind :: kind_of(word.split("=")[0]) or continue
-			if kind !in hits {
-				query: Obj = ["kinds" = [kind], "prefix" = "", "context" = ["session_id" = self.sid]]
-				hits[kind] = (self.conn.call[rex.Completions]("target.complete", query)?.completions or []).map({ word + $.value })
-			}
-			args[name] = [..(args[name] or []), ..(hits[kind] or [])]
-		}
-		args
-	}
-
-	resolve :: fn(mut self; name, text: string) !Json {
+	resolve :: fn(mut self; name, text: string, sid: string = "") !Json {
 		kind :: kind_of(name) or return value(text)
-		query: Obj = ["kinds" = [kind], "queries" = [text], "context" = ["session_id" = self.sid]]
-		lookup :: self.conn.call[rex.Lookups]("target.resolve", query)?.results[0]
-		target :: lookup.target or return error("{kind} {text}: {lookup.status}")
+		scope :: if sid == "" do self.sid else do sid
+		target :: lookup(mut self.conn, scope, kind, text)?
 		Json.(match kind {
 			"session" => target.session_id,
 			"window" => target.window_id,
@@ -2579,16 +2597,29 @@ Client :< {
 		all := []keymap.Action.{}
 		loop action in keymap.declared()? do all << action
 		loop action in self.km.actions or [] do all << action
-		all = loop action in all { if (action.title or "") == "" || action.name !in self.can do continue; action }
-		i :: self.choose(self.titles["client.palette"] or "", loop action in all do action.title or "")
+
+		all = loop action in all {
+			if (action.title or "") == "" || action.name !in self.can {
+				continue
+			}
+			action
+		}
+
+		i :: self.choose(
+			self.titles["client.palette"] or "",
+			loop action in all do action.title or "",
+		)
 		if i < 0 do return false
+
 		action :: all[i]
 		args: Obj = if "confirm=" in keymap.arg_words(action) do ["confirm" = true] else do []
+
 		loop arg in (action.args or keymap.Schema.{}).required or [] {
 			answer :: self.ask("{action.title or action.name} {arg}: ")
 			if answer == "" do return false
 			args[arg] = self.resolve(arg, answer)?
 		}
+
 		self.perform(keymap.Binding.{ action = action.name, args = Json.(args) }, keys.Key.{})
 	}
 
@@ -2914,15 +2945,26 @@ Client :< {
 			"client.msg" => self.say(opts.text or return error("client.msg needs text")),
 			"client.prompt" => {
 				names := self.can.keys
-				targets := self.targets() or self.arg_words
+				sock, sid, have :: self.sock, self.sid, self.arg_words
+
+				targets :: fn [sock, sid, have] (line: string) [string][]string {
+					conn := rex.connect(sock) or return have
+					defer conn.close()
+					here :: scope(mut conn, sid, words(line))
+					completions(mut conn, here, have) or have
+				}
+
 				typed :: words(self.ask(": ", names, targets))
 				if typed.len() == 0 do return false
+
+				session :: scope(mut self.conn, sid, typed)
 				args: Obj = []
 				loop kv in typed[1..] {
 					pair :: kv.split("=")
 					if pair.len() < 2 do return error("{kv}: want name=value")
-					args[pair[0]] = self.resolve(pair[0], pair[1..].join("="))?
+					args[pair[0]] = self.resolve(pair[0], pair[1..].join("="), session)?
 				}
+
 				return self.perform(keymap.Binding.{ action = typed[0], args = Json.(args) }, keys.Key.{})
 			},
 			"pane.choose" => self.number()?,
