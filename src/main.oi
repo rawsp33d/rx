@@ -104,7 +104,7 @@ cli :: fn(args: []string) ! {
 			return ()
 		},
 		"kill" => proxy(sock, "kill", args[1..]),
-		"rename" => proxy(sock, "session rename", args[1..]),
+		"rename" => proxy(sock, "session rename", if args.len() > 1 do args[1..] else do [named([])]),
 		"dump" => return dump(sock, named(args[1..])),
 		"-CC" => return cc.run(sock, named(args[1..])),
 		"help", "-h", "--help" => {
@@ -193,8 +193,8 @@ commands:
   dump [name]          print a session as a layout file, for -l
   -CC [name]           tmux control mode for wezterm, like tmux -CC
   ls [-j, --json]      list sessions
-  rename [session] name
-                       rename a session, the current one by default
+  rename [[session] name]
+                       rename a session, the current one by default, after the cwd with no name
   kill name...         kill sessions
   help                 show this
 

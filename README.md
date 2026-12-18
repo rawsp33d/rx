@@ -59,6 +59,9 @@ rx warp foo
 # rename sessions
 rx rename foo bar
 
+# rename the current session after cwd
+rx rename
+
 # proxies to `rex` commands
 rx ls
 rx kill foo bar baz
