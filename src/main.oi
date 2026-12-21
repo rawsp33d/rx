@@ -1281,11 +1281,12 @@ Client :< {
 		self.labels = labels
 	}
 
-	read_clip :: fn(mut self; bid: string, id: int) string {
-		text := ""
+	## Pages in a result too big for one reply, after the head already read
+	read_blob :: fn(mut self; bid, method: string, id: int, head := "") string {
+		text := head
 		loop {
 			args: Obj = ["id" = float.(id), "offset" = float.(text.len()), "max_bytes" = 983040.0]
-			part :: self.tcall[Part](bid, "clipboard_read", args) or return ""
+			part :: self.tcall[Part](bid, method, args) or return head
 			text += part.data
 			if part.eof || part.data == "" do return text
 		}
@@ -1329,7 +1330,9 @@ Client :< {
 			}
 			"clipboard_written" => {
 				clip :: json.from_json[Clip](payload) or Clip.{}
-				text :: clip.text or if (clip.bytes or 0) > 0 do self.read_clip(bid, clip.id or 0) else do ""
+				text :: clip.text or if (clip.bytes or 0) > 0 {
+					self.read_blob(bid, "clipboard_read", clip.id or 0)
+				} else do ""
 				if text != "" do self.clip(text)
 			}
 			"desktop_notification" => {
@@ -1650,7 +1653,8 @@ Client :< {
 
 			paint := self.paint(self.panes[i].bid)
 			opacity :: self.opacity(self.panes[i].bid)
-			if opacity < 1.0 {
+			# no tint until the OSC 11 reply, or it's black
+			if opacity < 1.0 && self.bg != "" {
 				paint.tint = self.panes[i].id + 1
 				if redraw do frame += ghostty.image(paint.tint, self.bg, opacity)
 			}
@@ -2091,6 +2095,7 @@ Client :< {
 				if body.len() < 2 do break
 				self.bg = body[0]
 				self.keys.unread = buf[(body[0].len() + 7)..]
+				if self.panes.any({ self.opacity($.bid) < 1.0 }) do self.redraw()
 				continue
 			}
 
@@ -2973,21 +2978,29 @@ Client :< {
 			"pane.find" => {
 				query :: self.ask("find: ").lower()
 				if query == "" do return false
+
 				items, bids, lines := []string.{}, []string.{}, []string.{}
 				wins :: self.view.windows or []
 				loop win, i in wins; layer in win.layers; leaf in leaves(layer.layout or :null) {
-					# TODO: a block too big for one reply is skipped, page with blob_read
-					text :: self.tcall[Text](leaf.bid, "format", ["trim" = true, "unwrap" = true]) or continue
-					loop line in text.content.split("\n") {
+					text :: self.tcall[Text](leaf.bid, "format", ["trim" = true, "unwrap" = true, "max_bytes" = 983040.0]) or continue
+
+					content :: if id := text.id {
+						self.read_blob(leaf.bid, "blob_read", id, text.content)
+					} else do text.content
+
+					loop line in content.split("\n") {
 						if !line.lower().contains(query) do continue
+
 						items << "{i + 1} {self.tab_name(wins[i])}: " + printable(line.trim())
 						bids << leaf.bid
 						lines << line.trim()
 					}
 				}
 				if items.len() == 0 do return error("no match")
+
 				i :: self.choose(title, items)
 				if i < 0 do return false
+
 				self.land = Copy.{ bid = bids[i], needle = lines[i], sel = query }
 				self.focus(bids[i])?
 				self.landed()
