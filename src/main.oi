@@ -572,12 +572,6 @@ Input :< {
 	next :: fn(mut self) ?keys.Key {
 		loop {
 			if self.unread == "" do self.unread = self.chan.recv() or return none
-			# key_of only knows ascii, so a byte past it is text
-			if self.unread[0] >= 0x80 {
-				text :: self.unread[..1]
-				self.unread = self.unread[1..]
-				return keys.Key.{ names = [text], action = "press", text = text }
-			}
 			parsed, used :: keys.key_of(self.unread)
 			self.unread = self.unread[used..]
 			return parsed or continue

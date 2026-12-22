@@ -9,6 +9,7 @@ test! "key of" {
 		spelled :: names.join(" ")
 		"{Json.(key.ev).str()} {spelled} {used}"
 	}
+
 	assert! show("!x") == r"""{"key":"digit_1","unshifted_codepoint":49,"text":"!","consumed_mods":"shift","composing":false,"action":"press","mods":"shift"} shift+1 ! 1"""
 	assert! show("\e[104;7u") == r"""{"key":"key_h","unshifted_codepoint":104,"text":"","consumed_mods":"","composing":false,"action":"press","mods":"ctrl+alt"} ctrl+alt+h 8"""
 	assert! show("\0").ends_with(" ctrl+space 1") && show("\e[32;5u").ends_with(" ctrl+space 7")
@@ -18,10 +19,22 @@ test! "key of" {
 	assert! show("\ex").ends_with(" alt+x 2") && show("\e").ends_with(" esc 1") && show("\e[29~") == "none 5"
 	assert! show("\eOP").ends_with(" f1 3") && show("\e[1;5R").ends_with(" ctrl+f3 6") && show("\e[15~").ends_with(" f5 5")
 	assert! show("\e[57376u").ends_with(" f13 8") && show("\e[57400u").contains(r""""key":"numpad_1","unshifted_codepoint":49,"text":"1"""") && show("\e[57441u") == "none 8"
+
 	kp, _ := key_of("\e[57414;5u")
 	assert! (kp or panic!("no key")).names.join(" ") == "ctrl+enter ctrl+[NumpadEnter]"
 	# ghostty only sends these with keybind = ctrl+tab=csi:9;5u
 	assert! show("\e[9;5u").ends_with(" ctrl+tab 6") && show("\e[9;6u").ends_with(" ctrl+shift+tab 6")
+
+	accent, used := key_of("Éx")
+	upper :: accent or panic!("no key")
+	assert! upper.names == ["É"] && upper.text == "É" && used == 2
+
+	alt, _ := key_of("\eé")
+	assert! Json.((alt or panic!("no key")).ev).str() == r"""{"key":"unidentified","unshifted_codepoint":233,"text":"","consumed_mods":"","composing":false,"action":"press","mods":"alt"}"""
+
+	ctrl, _ := key_of("\e[1078;5u")
+	assert! (ctrl or panic!("no key")).names == ["ctrl+ж"] && show("é"[..1]) == "none 1" && show("é"[1..]) == "none 1"
+
 	rel, _ := key_of("\e[100;1:3u")
 	assert! (rel or panic!("no key")).action == "release" && show("\e[100;1:3u").contains(r"""action":"release""")
 }

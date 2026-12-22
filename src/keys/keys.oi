@@ -60,6 +60,11 @@ pub key_of :: fn(buf: string) (?Key, int) {
 	} else if code < 27 && code != '\t' && code != '\r' {
 		mods |= 4
 		code += 96
+	} else if code >= 0x80 {
+		char, _ :: seq.pairs(none) or return (none, used + skip)
+		# a stray or split utf-8 byte
+		if !seq.starts_with(char.str()) do return (none, used + skip)
+		code, used = int.(char), char.str().len()
 	}
 	used += skip
 	if code >= 57344 {
@@ -79,6 +84,7 @@ pub key_of :: fn(buf: string) (?Key, int) {
 		key = match {
 			code >= 'a' && code <= 'z' => "key_" + rune.(code).str(),
 			code >= '0' && code <= '9' => "digit_" + rune.(code).str(),
+			code >= 0xa0 => "unidentified",
 		} else {
 			names[rune.(code)] or ""
 		}
@@ -91,17 +97,20 @@ pub key_of :: fn(buf: string) (?Key, int) {
 	}
 
 	ev: Obj = ["key" = key, "unshifted_codepoint" = float.(code), "text" = "", "consumed_mods" = "", "composing" = false, "action" = action]
-	typed :: mods & !1 == 0 && code >= ' ' && code < 0x7f
+	typed :: mods & !1 == 0 && code >= ' ' && code != 0x7f
 	if typed {
 		ev["text"] = text
 		if mods == 1 do ev["consumed_mods"] = "shift"
 	}
+
 	ev["mods"] = spell(mods, [(1, "shift"), (4, "ctrl"), (2, "alt"), (8, "super")]).join("+")
 	held := spell(mods, [(4, "ctrl"), (2, "alt"), (1, "shift"), (8, "cmd")]).join("+")
+
 	if held != "" do held += "+"
-	names := [held + base, held + "[" + w3c(key) + "]"]
+	names := [held + base]
+	if key != "unidentified" do names << held + "[" + w3c(key) + "]"
 	# shifted punctuation is also bound by what it types, such as %
-	if typed && mods == 1 && !(code >= 'a' && code <= 'z') do names << text
+	if typed && mods == 1 && !(code >= 'a' && code <= 'z') && code < 0x7f do names << text
 	(Key.{ ev = ev, names = names, code = key, action = action, text = if typed do text else do "" }, used)
 }
 
