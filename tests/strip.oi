@@ -1,0 +1,11 @@
+with use rx.strip
+
+test! "strip" {
+	input :: "a\e_rex1;7;{{}}\e\\b\e_rex1;8;{{}}\e\\"
+	strip := Strip.new(7)
+	out := ""
+	loop i in 0..input.len() do out += strip.feed(input[i..(i + 1)])
+	assert! out == "ab\e_rex1;8;{{}}\e\\" && strip.msgs == [(0, "{{}}")]
+	whole := Strip.new(7)
+	assert! whole.feed(input) == "ab\e_rex1;8;{{}}\e\\" && whole.msgs == [(1, "{{}}")]
+}

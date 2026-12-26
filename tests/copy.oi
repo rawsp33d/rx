@@ -1,4 +1,5 @@
-use ghostty
+with use rx.copy
+use rx.ghostty
 
 test! "copy mode" {
 	term :: ghostty.blank(20, 3) or panic!($.message())

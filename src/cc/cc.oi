@@ -514,7 +514,7 @@ row :: fn(tree: Json, direction: string) []Json {
 	[..row(split.before, direction), ..row(split.after, direction)]
 }
 
-csum :: fn(layout: string) string {
+pub(package) csum :: fn(layout: string) string {
 	sum := 0
 	loop byte in []u8.(layout) do sum = ((sum >> 1) + ((sum & 1) << 15) + int.(byte)) & 0xffff
 	digits :: "0123456789abcdef"
@@ -523,7 +523,7 @@ csum :: fn(layout: string) string {
 }
 
 # octal like tmux's %output, so it stays one line
-vis :: fn(text: string) string {
+pub(package) vis :: fn(text: string) string {
 	buf := Buffer.{}
 	at := 0
 	loop i in 0..text.len() {
@@ -538,7 +538,7 @@ vis :: fn(text: string) string {
 }
 
 # Rex answers queries itself, wezterm's answers would show up as typing
-strip_queries :: fn(vt: string) (clean, held: string) {
+pub(package) strip_queries :: fn(vt: string) (clean, held: string) {
 	buf := Buffer.{}
 	at, i := 0, 0
 	loop i < vt.len() {
@@ -589,7 +589,7 @@ query_len :: fn(seq: string) int {
 	if cut do -1 else do 0
 }
 
-words :: fn(line: string) []string {
+pub(package) words :: fn(line: string) []string {
 	out := []string.{}
 	word := ""
 	quoted, has := false, false
@@ -628,7 +628,7 @@ unhex :: fn(hex: string) int {
 	value
 }
 
-expand :: fn(format: string, vars: [string]string) string {
+pub(package) expand :: fn(format: string, vars: [string]string) string {
 	parts :: format.split("#{{")
 	text := parts[0]
 	loop part in parts[1..] {

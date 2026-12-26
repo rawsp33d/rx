@@ -289,7 +289,7 @@ mods :: fn(key: string) string {
 	key[..(i + 1)]
 }
 
-title_of :: fn(binding: Binding, titles: [string]string, dir := true) string {
+pub(package) title_of :: fn(binding: Binding, titles: [string]string, dir := true) string {
 	empty: json.Obj = []
 	args :: json.from_json[Args](binding.args or { empty }) or Args.{}
 	if title := args.title do return title

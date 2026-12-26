@@ -1,0 +1,24 @@
+with use rx.prompt
+
+test! "chop" {
+	assert! chop("ab") == "a" && chop("aé") == "a" && chop("") == ""
+}
+
+test! "fuzzy" {
+	assert! fuzzy("zp", "Zoom Pane") && !fuzzy("pz", "Zoom Pane")
+	assert! matches("zp", "Zoom Pane") == [0 5]
+}
+
+test! "substrings" {
+	assert! substrings("d s", "~/Dev/src") == [2 6] && substrings("src", "~/src/lab/src") == [10 11 12]
+}
+
+test! "complete and words" {
+	assert! complete("pane.s", ["pane.split", "pane.swap", "tab.new"]) == "pane.s" && complete("pane.sp", ["pane.split", "pane.swap"]) == "pane.split "
+	args: [string][]string = ["pane.resize" = ["direction=", "direction=right", "direction=down", "cells="]]
+	assert! complete("pane.resize c", [], args) == "pane.resize cells=" && complete("pane.resize direction=r", [], args) == "pane.resize direction=right "
+	got :: words(" layer.new  command=\"a \\\"b\\\" c\" cells=2 ")
+	assert! got.len() == 3 && got[1] == "command=\"a \\\"b\\\" c\"" && value(got[2].split("=")[1]).str() == "2"
+	labels: [string][]string = ["s" = ["id=\"my a\"", "id=\"my b\"", "id=main"]]
+	assert! complete("s id=my", [], labels) == "s id=\"my " && complete("s id=\"my a", [], labels) == "s id=\"my a\" " && complete("s id=m", [], labels) == "s id=m"
+}

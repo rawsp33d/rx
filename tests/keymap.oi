@@ -1,3 +1,4 @@
+with use rx.keymap
 use json
 
 test! "find" {

@@ -1,3 +1,4 @@
+with use rx.ghostty
 use libc
 use encoding.base64
 

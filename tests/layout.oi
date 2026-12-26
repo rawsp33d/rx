@@ -1,6 +1,7 @@
+with use rx.layout
 use json
 use json.{ Json }
-use rex
+use rx.rex
 
 test! "layouts" {
 	show :: fn(bids: []string, tile: Tile) string {

@@ -7,12 +7,12 @@ ghostty_snapshot_decoder_new_buf : fn(alloc: ptr, out: ptr, p: ptr, n: usize) i3
 ghostty_snapshot_decoder_decode : fn(dec: ptr, out: ptr) i32 : foreign
 ghostty_snapshot_decoder_get : fn(dec: ptr, data: i32, out: ptr) i32 : foreign
 ghostty_snapshot_decoder_free : fn(dec: ptr) : foreign
-ghostty_snapshot_encode_alloc : fn(term: ptr, alloc: ptr, out: ptr, n: ptr) i32 : foreign
-ghostty_terminal_new : fn(alloc: ptr, out: ptr, cols: u16, rows: u16) i32 : foreign
-ghostty_terminal_vt_write : fn(term: ptr, p: ptr, n: usize) : foreign
+pub(package) ghostty_snapshot_encode_alloc : fn(term: ptr, alloc: ptr, out: ptr, n: ptr) i32 : foreign
+pub(package) ghostty_terminal_new : fn(alloc: ptr, out: ptr, cols: u16, rows: u16) i32 : foreign
+pub(package) ghostty_terminal_vt_write : fn(term: ptr, p: ptr, n: usize) : foreign
 ghostty_terminal_resize : fn(term: ptr, cols: u16, rows: u16, cell_w: u32, cell_h: u32) i32 : foreign
 ghostty_terminal_get : fn(term: ptr, data: i32, out: ptr) i32 : foreign
-ghostty_terminal_free : fn(term: ptr) : foreign
+pub(package) ghostty_terminal_free : fn(term: ptr) : foreign
 ghostty_terminal_scroll_viewport : fn(term: ptr, to: Viewport) : foreign
 ghostty_render_state_new : fn(alloc: ptr, out: ptr) i32 : foreign
 ghostty_render_state_update : fn(state: ptr, term: ptr) i32 : foreign
@@ -35,7 +35,7 @@ ghostty_render_state_image_get : fn(images: ptr, data: i32, out: ptr) i32 : fore
 ghostty_kitty_graphics_image : fn(graphics: ptr, id: u32) ptr : foreign
 ghostty_kitty_graphics_image_get : fn(image: ptr, data: i32, out: ptr) i32 : foreign
 ghostty_cell_get : fn(cell: u64, data: i32, out: ptr) i32 : foreign
-ghostty_free : fn(alloc: ptr, p: ptr, n: usize) : foreign
+pub(package) ghostty_free : fn(alloc: ptr, p: ptr, n: usize) : foreign
 ghostty_terminal_set : fn(term: ptr, opt: i32, value: ptr) i32 : foreign
 ghostty_terminal_grid_ref : fn(term: ptr, at: Point, out: ptr) i32 : foreign
 ghostty_grid_ref_cell : fn(ref: ptr, out: ptr) i32 : foreign
@@ -75,7 +75,7 @@ pub decode :: fn(snap: string) !(Term, int) {
 	(Term.new(term), int.(unsafe out.read[usize]()))
 }
 
-check :: fn(code: i32, what: string) ! {
+pub(package) check :: fn(code: i32, what: string) ! {
 	if code != 0 do return error("ghostty: {what} failed ({code})")
 }
 

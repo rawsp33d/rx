@@ -26,7 +26,7 @@ build: lib::deps
 # run tests
 [group("rx")]
 test *patterns: lib::deps
-	oi test src/main.oi "$@"
+	oi test tests "$@"
 
 # install the client
 [group("rx")]
