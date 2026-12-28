@@ -70,6 +70,8 @@ rx kill foo bar baz
 If you're in a session and use something like `rx .` it will rename the session to that rather than creating a nested session.
 Though nested sessions are in fact supported.
 
+Without `rex`, like on Termux, the commands above fall back to `tmux`.
+
 There's experimental support for `rx -CC` control mode, like `tmux -CC`, which can drive Wezterm.
 It's very rough and not ready to recommend yet, but it does kind of work (currently syncing in only one direction) which is cool.
 

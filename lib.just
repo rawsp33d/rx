@@ -12,5 +12,15 @@ deps:
 	git init -q {{src}}
 	git -C {{src}} fetch -q --depth 1 https://github.com/ghostty-org/ghostty.git {{rev}}
 	git -C {{src}} checkout -q FETCH_HEAD
+	if [ -n "${TERMUX_VERSION:-}" ]; then
+		# ghostty wants an ndk, fake one from termux's sysroot
+		export ANDROID_NDK_HOME={{justfile_directory()}}/.deps/ndk
+		usr=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr
+		lib=$usr/lib/$(uname -m)-linux-android
+		mkdir -p $lib
+		ln -sfn $PREFIX/include $usr/include
+		ln -sf $PREFIX/lib/* /system/lib64/libc.so /system/lib64/libm.so /system/lib64/libdl.so $lib/
+		ln -sfn . $lib/$(getprop ro.build.version.sdk)
+	fi
 	cd {{src}} && zig build -Demit-lib-vt -Doptimize=ReleaseFast --prefix {{vt}}
 	echo {{rev}} > {{vt}}/rev

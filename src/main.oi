@@ -93,9 +93,13 @@ cli :: fn(args: []string) ! {
 		sock = args[1]
 		args = args[2..]
 	}
-	autostart(sock)
 
 	cmd := if args.len() > 0 do args[0] else do ""
+	if cmd in ["help", "-h", "--help"] {
+		print(usage)
+		return ()
+	}
+	if !autostart(sock) do return tmux(args)
 	match cmd {
 		"ls" => {
 			if "-j" in args || "--json" in args do proxy(sock, "session ls --json", [])
@@ -107,10 +111,6 @@ cli :: fn(args: []string) ! {
 		"rename" => proxy(sock, "session rename", if args.len() > 1 do args[1..] else do [named([])]),
 		"dump" => return dump(sock, named(args[1..])),
 		"-CC" => return cc.run(sock, named(args[1..])),
-		"help", "-h", "--help" => {
-			print(usage)
-			return ()
-		},
 	}
 
 	# a command after -- runs in place of a shell
@@ -327,15 +327,44 @@ proxy :: fn(sock, cmd: string, rest: []string) {
 		|> int.($))
 }
 
-autostart :: fn(sock: string) {
+autostart :: fn(sock: string) bool {
 	path :: sock.cut_prefix("unix://") or sock
-	if !path.starts_with("/") && path.split(":").len() == 2 do return
+	if !path.starts_with("/") && path.split(":").len() == 2 do return true
 	conn :: net.connect_unix(path) or {
+		if os.sh("command -v rex >/dev/null") != 0 do return false
 		# pass full env
 		discard os.sh("rex -S {quote(sock)} server start $(awk 'BEGIN {{ for (name in ENVIRON) print \"--env\", name }}') >/dev/null")
-		return
+		return true
 	}
 	conn.close()
+	true
+}
+
+# no rex, like on termux
+tmux :: fn(args: []string) ! {
+	sep :: args.index("--") or args.len()
+	flags :: args[0..sep]
+	words :: flags.filter { $ !in ["-r", "-d", "-D"] }
+	cmd :: if words.len() > 0 do words[0] else do ""
+	rest :: words[min(1, words.len())..]
+	# tmux reads . and : as a target
+	session :: quote(named(rest).replace(".", "_").replace(":", "_"))
+	line :: match cmd {
+		"" => "attach \\; choose-tree -s",
+		"-" => "attach",
+		"ls" => "ls -F '#S'",
+		"kill" => rest.map({ "kill-session -t " + quote($) }).join(" \\; "),
+		"rename" => "rename-session " + if rest.len() > 1 do "-t " + rest.map(quote).join(" ") else do session,
+		".", "j", "join", "w", "warp", "run" => {
+			dir :: if cmd in ["w", "warp"] do zoxide(named(rest))? else do os.cwd()
+			new := "new -s {session} -c {quote(dir)} " + if "-d" in flags do "-d" else do "-A"
+			if "-r" in flags do new += " -f read-only"
+			if "-D" in flags do new += " -D"
+			new
+		},
+		_ => return error("{cmd} needs rex"),
+	}
+	os.exit(int.(os.sh("tmux {line} " + args[sep..].map(quote).join(" "))))
 }
 
 quote :: fn(text: string) string { "'" + text.replace("'", "'\\''") + "'" }
